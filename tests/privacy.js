@@ -99,7 +99,7 @@ const f={initializeApp(){},auth:()=>auth,firestore:()=>fs};f.auth.GoogleAuthProv
     await w.route('**/firebasejs/**', r => r.fulfill({ contentType: 'application/javascript', body: r.request().url().includes('app-compat') ? MOCK : '/* */' }));
     await w.addInitScript(() => { window.__preuser = true; window.__denyUsers = true; localStorage.setItem('umniki.authpending', String(Date.now())); localStorage.setItem('umniki.v2', JSON.stringify({ v: 2, active: 'a', consent: { seen: 'x', cloud: '2026-01-01' }, kids: [{ id: 'a', name: 'Маша', age: 9, pet: '🦊', pets: ['🦊'] }], parent: {} })); });
     await w.goto(URL); await w.waitForTimeout(1500);
-    ok(await w.evaluate(() => /облако не отвечает/.test(document.querySelector('#toasts').innerText) && /sync error: permission-denied/.test(localStorage.getItem('umniki.authlog') || '')), 'если облако отказало, вход не «молчит»: сообщение и запись в диагностике');
+    ok(await w.evaluate(() => /облако не отвечает/.test(document.querySelector('#toasts').innerText) && /sync error at .*permission-denied/.test(localStorage.getItem('umniki.authlog') || '')), 'если облако отказало, вход не «молчит»: сообщение и запись в диагностике');
     await ctx3.close();
   }
   await b.close(); console.log(fails ? `\n${fails} проверок НЕ прошло` : '\nвсе проверки пройдены');
