@@ -1,7 +1,7 @@
 'use strict';
 (() => {
 const { GENS, LANGS, rnd, pick, shuffle, esc, t: tt, setLang, getLang, generate } = window.Gens;
-const BUILD = 'v30';
+const BUILD = 'v32';
 try { console.info('Умники · версия ' + BUILD); } catch (e) {}
 const P = pair => pair[LANGS.indexOf(getLang())];
 const LANG_NAMES = { be: 'Беларуская', ru: 'Русский', cs: 'Čeština', en: 'English' };
@@ -921,7 +921,7 @@ function fbInit() {
   return fbP;
 }
 const prefetchFb = () => { if (!fbP && FAM.consent.cloud) fbInit().catch(() => {}); };
-function setCloud(st) { cloudState = st; if (R === 'profile') rProfile(); else if (R === 'parent') render(); }
+function setCloud(st) { cloudState = st; if (R === 'profile') rProfile(); else if (['parent', 'onboard', 'friends'].includes(R)) render(); }
 
 const clone = o => JSON.parse(JSON.stringify(o));
 const isFresh = s => !s.xp && !(s.stat && s.stat.lessons) && !s.coins;
@@ -1069,7 +1069,21 @@ function login() {
   if (redirect) fbAuth.signInWithRedirect(pr).catch(fail);
   else fbAuth.signInWithPopup(pr).then(() => alog('popup finished')).catch(fail);
 }
-function logout() { if (fbAuth) fbAuth.signOut(); setCloudFlag(false); toast(tt('Вы вышли. Прогресс остался на этом устройстве.', 'Вы выйшлі. Прагрэс застаўся на гэтай прыладзе.', `Odhlášeno. Postup zůstal v tomto zařízení.`, `Signed out. Progress stays on this device.`)); }
+async function logout(wipe) {
+  alog('sign-out start' + (wipe ? ' (wipe device)' : ''));
+  try { if (fbAuth) await fbAuth.signOut(); } catch (e) { alog('sign-out error: ' + ((e && e.code) || e)); }
+  fbUser = null; cloudState = 'off'; setCloudFlag(false); setPending(false); clearTimeout(pushTimer); pushTimer = null; alog('signed out');
+  toast(tt('Вы вышли. Прогресс остался на этом устройстве.', 'Вы выйшлі. Прагрэс застаўся на гэтай прыладзе.', `Odhlášeno. Postup zůstal v tomto zařízení.`, `Signed out. Progress stayed on this device.`));
+  if (wipe) { noPush = true; try { Object.keys(localStorage).filter(k => k.startsWith('umniki')).forEach(k => localStorage.removeItem(k)); } catch (e) {} location.reload(); return; }
+  if (R !== 'lesson' && R !== 'result') render();   // экран сразу перестаёт показывать аккаунт
+}
+function askLogout() {
+  modal({ icon: '🚪', title: tt('Выйти из аккаунта?', 'Выйсці з акаўнта?', `Odhlásit se z účtu?`, `Sign out?`),
+    text: tt('Прогресс в облаке сохранится. Профили на этом устройстве можно оставить или убрать (удобно, если телефоном пользуется кто-то другой).', 'Прагрэс у воблаку захаваецца. Профілі на гэтай прыладзе можна пакінуць або прыбраць (зручна, калі тэлефонам карыстаецца хтосьці іншы).', `Postup v cloudu zůstane. Profily v tomto zařízení můžete nechat, nebo odstranit (praktické, když telefon používá někdo jiný).`, `Your progress stays in the cloud. You can keep the profiles on this device or remove them (handy if someone else uses the phone).`),
+    btns: [{ t: tt('Выйти, профили оставить', 'Выйсці, профілі пакінуць', `Odhlásit, profily nechat`, `Sign out, keep profiles`), c: 'grn', f: () => logout(false) },
+      { t: tt('Выйти и убрать профили отсюда', 'Выйсці і прыбраць профілі адсюль', `Odhlásit a odstranit profily`, `Sign out and remove profiles here`), c: 'ghost', f: () => logout(true) },
+      { t: tt('Отмена', 'Адмена', `Zrušit`, `Cancel`), c: 'ghost', f: () => {} }] });
+}
 document.addEventListener('visibilitychange', () => { if (document.hidden && pushTimer) { clearTimeout(pushTimer); pushTimer = null; pushNow().catch(() => {}); } });
 
 /* ======================== События ======================== */
@@ -1109,7 +1123,7 @@ const A = {
   lang(el) { const v = ($('#nm') || {}).value; if (v !== undefined && !S.name) S.name = v; S.lang = el.dataset.l; if (S.bil.second === S.lang) S.bil.second = ''; setLang(S.lang); document.documentElement.lang = S.lang; document.title = tt('Умники', 'Разумнікі', `Chytráci`, `Smart Kids`); phrase = newPhrase(); save(); if (R === 'onboard' || !S.name) { rOnboard(); const i = $('#nm'); if (i) i.value = S.name; } else render(); },
   profile() { sfx.tap(); R = 'profile'; render(); },
   login() { login(); },
-  logout() { logout(); },
+  logout() { askLogout(); },
   gloss(el) {
     const t = Glossary.byId[el.dataset.g]; if (!t) return;
     const lg = el.dataset.l, others = Glossary.LANGS.filter(l => l !== lg), sec = S.bil.second;

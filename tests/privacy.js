@@ -110,6 +110,24 @@ const f={initializeApp(){},auth:()=>auth,firestore:()=>fs};f.auth.GoogleAuthProv
     await n.goto(URL); await n.waitForTimeout(1500);
     ok(await n.evaluate(() => /пока нет сохранённого прогресса/.test(document.querySelector('#modal').innerText) && /t@example.com/.test(document.querySelector('.onb').innerText) && !document.querySelector('.onb [data-a=login]')), 'вход с пустым облаком: сообщение «прогресса пока нет, создайте профиль», на экране виден e-mail, кнопка входа скрыта');
     await ctx4.close();
+    /* выход из аккаунта: экран сразу перестаёт показывать аккаунт; можно убрать профили с устройства */
+    {
+      const ctx5 = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'ru-RU' }), o = await ctx5.newPage(); o.errs = []; o.on('pageerror', e => o.errs.push(e.message));
+      await o.exposeFunction('__dbGet', k => store.get(k) || null); await o.exposeFunction('__dbSet', (k, v) => { store.set(k, v); }); await o.exposeFunction('__dbDel', k => { store.delete(k); });
+      await o.route('**/firebasejs/**', r => r.fulfill({ contentType: 'application/javascript', body: r.request().url().includes('app-compat') ? MOCK : '/* */' }));
+      await o.addInitScript(() => { window.__preuser = !sessionStorage.getItem('seeded'); if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('umniki.authpending', String(Date.now())); localStorage.setItem('umniki.v2', JSON.stringify({ v: 2, active: 'a', consent: { seen: 'x', cloud: '2026-01-01' }, kids: [{ id: 'a', name: 'Маша', age: 9, pet: '🦊', pets: ['🦊'] }], parent: {} })); } });
+      await o.goto(URL); await o.waitForTimeout(1200);
+      await o.evaluate(() => { const u = window.__umniki; u.unlockParent(); u.setR('parent'); u.render(); });
+      ok(await o.evaluate(() => /t@example.com/.test(document.body.innerText) && !!document.querySelector('[data-a=logout]')), 'в родительской зоне виден аккаунт и «Выйти»');
+      await o.tap('[data-a=logout]'); ok(await o.evaluate(() => document.querySelectorAll('#modal .btn').length === 3), 'выход спрашивает: оставить профили или убрать');
+      await o.tap('[data-mi="0"]'); await o.waitForTimeout(400);
+      ok(await o.evaluate(() => !/t@example.com/.test(document.querySelector('.page').innerText) && !!document.querySelector('[data-a=login]') && window.__umniki.FAM().kids.length === 1 && !localStorage.getItem('umniki.cloud')), 'после выхода экран сразу показывает «Войти», профиль на устройстве остался');
+      await o.evaluate(() => { const u = window.__umniki; u.setR('parent'); u.render(); }); await o.waitForTimeout(100);
+      await o.addInitScript(() => {});
+      await o.evaluate(() => window.__umniki.A.logout()); await Promise.all([o.waitForNavigation({ timeout: 8000 }).catch(() => {}), o.tap('[data-mi="1"]')]); await o.waitForTimeout(600);
+      ok(await o.evaluate(() => !Object.keys(localStorage).some(k => k.startsWith('umniki') && k !== 'umniki.authlog') && !!document.querySelector('.onb')), 'вариант «убрать профили»: на устройстве пусто, приложение вернулось к началу');
+      await ctx5.close();
+    }
   }
   await b.close(); console.log(fails ? `\n${fails} проверок НЕ прошло` : '\nвсе проверки пройдены');
 })();
