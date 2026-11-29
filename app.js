@@ -1,7 +1,8 @@
 'use strict';
 (() => {
 const { GENS, LANGS, rnd, pick, shuffle, esc, t: tt, setLang, getLang, generate } = window.Gens;
-const BUILD = 'v28';
+const BUILD = 'v29';
+try { console.info('Умники · версия ' + BUILD); } catch (e) {}
 const P = pair => pair[LANGS.indexOf(getLang())];
 const LANG_NAMES = { be: 'Беларуская', ru: 'Русский', cs: 'Čeština', en: 'English' };
 const langOk = l => (LANGS.includes(l) ? l : 'ru');
@@ -273,6 +274,7 @@ function rOnboard() {
     <div class="pets">${['🐱', '🐶', '🐰'].map(e => `<button class="${ob.pet === e ? 'on' : ''}" data-a="obpet" data-e="${e}" aria-label="${e}">${petBtn(e)}</button>`).join('')}</div>
     <button class="btn ghost sm" data-a="login">🔑 ${tt('У меня уже есть профиль — войти через Google', 'У мяне ўжо ёсць профіль — увайсці праз Google', `Už mám profil – přihlásit se přes Google`, `I already have a profile – sign in with Google`)}</button>
     <div class="rs" style="text-align:center">${tt('Родителям: PIN и лимит времени — в профиле, «Родительская зона».', 'Бацькам: PIN і ліміт часу — у профілі, «Бацькоўская зона».', `Rodičům: PIN a limit času najdete v profilu, „Rodičovská zóna“.`, `For parents: PIN and time limit are in the profile, “Parents’ zone”.`)}</div>
+    <div class="rs" style="text-align:center;opacity:.8">${tt('Версия', 'Версія', `Verze`, `Version`)} ${BUILD}</div>
     <div style="margin-top:auto"><button class="btn grn" data-a="obstart">${tt('Поехали!', 'Паехалі!', `Jdeme na to!`, `Let's go!`)}</button></div></div>`;
 }
 
@@ -900,7 +902,7 @@ const loadScript = src => new Promise((res, rej) => { const el = document.create
 /* SDK грузится только когда нужен вход, поэтому без интернета и без входа игра работает как раньше */
 /* журнал входа и «вход начат»: после возврата из Google (редирект) приложение заново открывается, и без этой отметки оно не знало бы, что надо подключить Firebase */
 const AUTH_PENDING = 'umniki.authpending', AUTH_LOG = 'umniki.authlog';
-const alog = msg => { try { const a = JSON.parse(localStorage.getItem(AUTH_LOG) || '[]'); a.push(new Date().toISOString().slice(11, 19) + ' ' + msg); localStorage.setItem(AUTH_LOG, JSON.stringify(a.slice(-12))); } catch (e) {} };
+const alog = msg => { try { console.info('[auth]', msg); } catch (e) {} try { const a = JSON.parse(localStorage.getItem(AUTH_LOG) || '[]'); a.push(new Date().toISOString().slice(11, 19) + ' ' + msg); localStorage.setItem(AUTH_LOG, JSON.stringify(a.slice(-12))); } catch (e) {} };
 const authLines = () => { try { return JSON.parse(localStorage.getItem(AUTH_LOG) || '[]'); } catch (e) { return []; } };
 const setPending = v => { try { v ? localStorage.setItem(AUTH_PENDING, String(Date.now())) : localStorage.removeItem(AUTH_PENDING); } catch (e) {} };
 const isPending = () => { try { const t = +localStorage.getItem(AUTH_PENDING); return !!t && Date.now() - t < 15 * 60 * 1000; } catch (e) { return false; } };
