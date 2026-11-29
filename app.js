@@ -1,7 +1,7 @@
 'use strict';
 (() => {
 const { GENS, LANGS, rnd, pick, shuffle, esc, t: tt, setLang, getLang, generate } = window.Gens;
-const BUILD = 'v27';
+const BUILD = 'v28';
 const P = pair => pair[LANGS.indexOf(getLang())];
 const LANG_NAMES = { be: 'Беларуская', ru: 'Русский', cs: 'Čeština', en: 'English' };
 const langOk = l => (LANGS.includes(l) ? l : 'ru');
@@ -1014,7 +1014,8 @@ function pushSoon() {
 async function onAuth(user) {
   fbUser = user;
   if (!user) { setCloud('off'); return; }
-  setPending(false); alog('signed in: ' + (user.email || user.uid)); setCloudFlag(true); setCloud('syncing');
+  setPending(false); alog('signed in: ' + (user.email || user.uid) + ' · project ' + FIREBASE_CONFIG.projectId); setCloudFlag(true); setCloud('syncing');
+  let step = 'read users/' + user.uid.slice(0, 6) + '…';
   try {
     const snap = await fbDb.collection('users').doc(user.uid).get(), remote = snap.exists ? famFromCloud(snap.data() || {}) : null;
     if (remote) {
@@ -1023,14 +1024,14 @@ async function onAuth(user) {
       if (keep && FAM.kids.some(k => k.id === keep)) useKid(keep);
     }
     if (pinResetPending) { pinResetPending = false; S.parent.pin = ''; S.parent.salt = ''; PN = { mode: 'set', buf: '', first: '', next: 'parent', back: 'profile', err: '' }; R = 'pin'; }
-    save({ nopush: true }); await pushNow(); setCloud('ok'); registerReferral(); if (R === 'parent') refreshInvites();
+    step = 'write users/' + user.uid.slice(0, 6) + '…'; save({ nopush: true }); await pushNow(); setCloud('ok'); registerReferral(); if (R === 'parent') refreshInvites();
     if (S.name && R === 'onboard') R = FAM.kids.length > 1 ? 'who' : 'home';
     if (R !== 'lesson' && R !== 'result') render();
     toast(tt('Вход выполнен ✓', 'Уваход выкананы ✓', `Přihlášeno ✓`, `Signed in ✓`) + ' ' + (user.email || ''));
   } catch (e) {
-    console.warn('cloud', e); alog('sync error: ' + ((e && e.code) || (e && e.message) || e)); setCloud('error');
+    console.warn('cloud', e); alog('sync error at «' + step + '»: ' + ((e && e.code) || (e && e.message) || e)); setCloud('error');
     if (R !== 'lesson' && R !== 'result') render();   // входим, но облако не отвечает — показываем это, а не молчим
-    toast(tt('Вход выполнен, но облако не отвечает: ', 'Уваход выкананы, але воблака не адказвае: ', `Přihlášeno, ale cloud neodpovídá: `, `Signed in, but the cloud is not responding: `) + ((e && e.code) || ''));
+    toast(tt('Вход выполнен, но облако не отвечает: ', 'Уваход выкананы, але воблака не адказвае: ', `Přihlášeno, ale cloud neodpovídá: `, `Signed in, but the cloud is not responding: `) + ((e && e.code) || '') + ' (' + step + ')');
   }
 }
 const cloudText = () => ({ syncing: tt('Сохраняю…', 'Захоўваю…', `Ukládám…`, `Saving…`), ok: tt('Прогресс сохранён в облаке', 'Прагрэс захаваны ў воблаку', `Postup je uložen v cloudu`, `Progress saved in the cloud`),
