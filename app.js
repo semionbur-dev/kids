@@ -1,7 +1,7 @@
 'use strict';
 (() => {
 const { GENS, LANGS, rnd, pick, shuffle, esc, t: tt, setLang, getLang, generate } = window.Gens;
-const BUILD = 'v32';
+const BUILD = 'v33';
 try { console.info('Умники · версия ' + BUILD); } catch (e) {}
 const P = pair => pair[LANGS.indexOf(getLang())];
 const LANG_NAMES = { be: 'Беларуская', ru: 'Русский', cs: 'Čeština', en: 'English' };
@@ -66,9 +66,11 @@ const ACH = [
 
 /* ======================== Состояние ======================== */
 const KEY = 'umniki.v1';
+/* язык по умолчанию — английский. Только автотесты (webdriver) берут язык из локали браузера, чтобы проверять все 4 языка */
+const defaultLang = () => { const m = /^(be|cs|en|ru)/i.exec(navigator.language || ''); return navigator.webdriver && m ? m[0].toLowerCase() : 'en'; };
 const defState = () => ({ id: '', age: 0, name: '', pet: '', pets: [], hat: '', hats: [], coins: 0, xp: 0, ach: {},
   stat: { lessons: 0, correct: 0, perfect: 0, bestCombo: 0, routes: 0 }, starsTotal: 0, chessLessons: {}, words: {}, speak: 'tap', speakSet: false, speakRate: '', parent: Skills.newParent(), bil: Skills.newBil(), skills: Skills.newSkills(), hist: {}, route: null,
-  sound: true, recent: [], ts: 0, lang: (/^(be|cs|en|ru)/i.exec(navigator.language || '') || ['ru'])[0].toLowerCase() });
+  sound: true, recent: [], ts: 0, lang: defaultLang() });
 let S;
 const OLD_KEYS = ['hearts', 'heartAt', 'streak', 'bestStreak', 'lastDay', 'todayDate', 'todayXp', 'goalPaid'];
 const speakDefault = age => (Skills.isYoungAge(age) ? 'auto' : 'tap');   // малыши 5–7: задания читаются сами

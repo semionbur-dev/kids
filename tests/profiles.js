@@ -81,6 +81,17 @@ const U = (p, f, a) => p.evaluate(f, a);
   await p.evaluate(() => { const u = window.__umniki; u.useKid('k1'); u.setR('home'); u.render(); });
   for (const id of ['rotate', 'symm', 'where', 'unpair', 'ycount', 'yadd', 'ymore']) {
     const r = await p.evaluate(id => { const u = window.__umniki, g = u.GENS.find(x => x.id === id); const q = g.make(3); q.skill = window.Skills.SKILL_OF[id]; q.gid = id; q.d = 3; const L = u.L(); return !!g && !!q.text; }, id); ok(r, 'генератор ' + id + ' выдаёт задание'); }
+  /* 8. язык по умолчанию — английский (как у обычного пользователя, а не автотеста: webdriver скрыт) */
+  {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'ru-RU' }), q = await ctx.newPage(); q.errs = []; q.on('pageerror', e => q.errs.push(e.message));
+    await q.addInitScript(() => { Object.defineProperty(navigator, 'webdriver', { get: () => false }); });
+    await q.goto(URL); await q.waitForTimeout(2500);
+    const d = await q.evaluate(() => ({ lang: window.__umniki.S().lang, html: document.documentElement.lang, title: document.title, onb: (document.querySelector('.onb') || {}).innerText || '', splash: !!document.querySelector('#splash') }));
+    ok(d.lang === 'en' && d.html === 'en' && d.title === 'Smart Kids' && /What is your name/.test(d.onb), 'язык по умолчанию — английский, даже если браузер на русском: ' + JSON.stringify({ lang: d.lang, html: d.html, title: d.title }));
+    await q.evaluate(() => window.__umniki.A.lang({ dataset: { l: 'ru' } })); ok(await q.evaluate(() => window.__umniki.S().lang === 'ru' && /Как тебя зовут/.test(document.querySelector('.onb').innerText)), 'язык по-прежнему переключается на экране приветствия');
+    ok(q.errs.length === 0, 'нет ошибок в консоли ' + q.errs.join('|'));
+    await ctx.close();
+  }
   ok(p.errs.length === 0, 'нет ошибок в консоли ' + p.errs.join('|'));
   await b.close(); console.log(fails ? `\n${fails} проверок НЕ прошло` : '\nвсе проверки пройдены');
 })();

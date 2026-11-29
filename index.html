@@ -1,28 +1,30 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#7b6cff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Умники">
+<meta name="apple-mobile-web-app-title" content="Smart Kids">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<title>Умники</title>
+<title>Smart Kids</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="theme.css">
 </head>
 <body>
-<div id="splash" class="splash" aria-hidden="true"><div id="splash-av" class="avatar splash-av" data-av="🐱" data-hat="" data-live="1" data-pose="jump"><span class="hat"></span><span class="pet">🐱</span></div><div class="splash-title">Умники</div><div class="splash-dots"><i></i><i></i><i></i></div></div>
+<div id="splash" class="splash" aria-hidden="true"><div id="splash-av" class="avatar splash-av" data-av="🐱" data-hat="" data-live="1" data-pose="jump"><span class="hat"></span><span class="pet">🐱</span></div><div class="splash-title">Smart Kids</div><div class="splash-dots"><i></i><i></i><i></i></div></div>
 <script>
 /* экран загрузки: показываем питомца ребёнка сразу, ещё до загрузки основного кода */
 (function () { try {
   var s = document.getElementById('splash'), w = navigator.webdriver && !localStorage.getItem('umniki.splash');
   if (w) { s.remove(); return; }
   var f = JSON.parse(localStorage.getItem('umniki.v2') || 'null'), k = f && f.kids && (f.kids.filter(function (x) { return x.id === f.active; })[0] || f.kids[0]);
+  var L = (k && k.lang) || (navigator.webdriver && /^(be|cs|en|ru)/i.test(navigator.language || '') ? navigator.language.slice(0, 2).toLowerCase() : 'en'), T = { ru: 'Умники', be: 'Разумнікі', cs: 'Chytráci', en: 'Smart Kids' };
+  document.querySelector('.splash-title').textContent = T[L] || T.en; document.documentElement.lang = T[L] ? L : 'en';
   if (k && k.pet) { var a = document.getElementById('splash-av'); a.dataset.av = k.pet; a.dataset.hat = k.hat || ''; a.querySelector('.pet').textContent = k.pet; a.querySelector('.hat').textContent = k.hat || ''; }
 } catch (e) {} })();
 </script>

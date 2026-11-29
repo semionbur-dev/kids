@@ -1,8 +1,8 @@
 {
-  "name": "Умники — математика и логика",
-  "short_name": "Умники",
-  "description": "Игровые уроки математики и логики для детей 8–11 лет",
-  "lang": "ru",
+  "name": "Smart Kids — maths and logic",
+  "short_name": "Smart Kids",
+  "description": "Maths and logic as a game for children aged 5–10",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
