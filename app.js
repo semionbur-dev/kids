@@ -1,7 +1,7 @@
 'use strict';
 (() => {
 const { GENS, LANGS, rnd, pick, shuffle, esc, t: tt, setLang, getLang, generate } = window.Gens;
-const BUILD = 'v26';
+const BUILD = 'v27';
 const P = pair => pair[LANGS.indexOf(getLang())];
 const LANG_NAMES = { be: 'Беларуская', ru: 'Русский', cs: 'Čeština', en: 'English' };
 const langOk = l => (LANGS.includes(l) ? l : 'ru');
@@ -514,6 +514,7 @@ function rParent() {
     <div class="sect">${tt('Аккаунт', 'Акаўнт', `Účet`, `Account`)}</div>
     ${fbUser ? `<div class="row2"><div class="cloud">☁️ ${esc(fbUser.email || '')}<small>${cloudText()}</small></div><button class="btn ghost sm" data-a="logout" style="width:auto">${tt('Выйти', 'Выйсці', `Odhlásit`, `Sign out`)}</button></div>`
       : `<div class="row2"><button class="btn blu sm" data-a="login">🔑 ${tt('Войти через Google и сохранить прогресс', 'Увайсці праз Google і захаваць прагрэс', `Přihlásit se přes Google a uložit postup`, `Sign in with Google and save progress`)}</button></div>`}
+    <details class="diag"><summary>${tt('Диагностика входа', 'Дыягностыка ўваходу', `Diagnostika přihlášení`, `Sign-in diagnostics`)}</summary><pre>${esc(authLines().join('\n') || '—')}${fbUser ? '\nsigned in: ' + esc(fbUser.email || fbUser.uid) : ''}</pre></details>
     <div class="sect">🌐 ${tt('Язык', 'Мова', 'Jazyk', 'Language')}</div>
     <div class="pets lang">${Object.entries(LANG_NAMES).map(([c, n]) => `<button class="${S.lang === c ? 'on' : ''}" data-a="lang" data-l="${c}">${n}</button>`).join('')}</div>
     <div class="sect">🎁 ${tt('Позвать друзей', 'Паклікаць сяброў', `Pozvat kamarády`, `Invite friends`)}</div>
@@ -897,6 +898,13 @@ const cloudFlag = () => { try { return localStorage.getItem(CLOUD_KEY) === '1'; 
 const setCloudFlag = v => { try { v ? localStorage.setItem(CLOUD_KEY, '1') : localStorage.removeItem(CLOUD_KEY); } catch (e) {} };
 const loadScript = src => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(el); });
 /* SDK грузится только когда нужен вход, поэтому без интернета и без входа игра работает как раньше */
+/* журнал входа и «вход начат»: после возврата из Google (редирект) приложение заново открывается, и без этой отметки оно не знало бы, что надо подключить Firebase */
+const AUTH_PENDING = 'umniki.authpending', AUTH_LOG = 'umniki.authlog';
+const alog = msg => { try { const a = JSON.parse(localStorage.getItem(AUTH_LOG) || '[]'); a.push(new Date().toISOString().slice(11, 19) + ' ' + msg); localStorage.setItem(AUTH_LOG, JSON.stringify(a.slice(-12))); } catch (e) {} };
+const authLines = () => { try { return JSON.parse(localStorage.getItem(AUTH_LOG) || '[]'); } catch (e) { return []; } };
+const setPending = v => { try { v ? localStorage.setItem(AUTH_PENDING, String(Date.now())) : localStorage.removeItem(AUTH_PENDING); } catch (e) {} };
+const isPending = () => { try { const t = +localStorage.getItem(AUTH_PENDING); return !!t && Date.now() - t < 15 * 60 * 1000; } catch (e) { return false; } };
+const standalone = () => { try { return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; } catch (e) { return false; } };
 function fbInit() {
   if (fbP) return fbP;
   fbP = (async () => {
@@ -906,11 +914,12 @@ function fbInit() {
     if (!window.firebase) throw new Error('sdk');
     firebase.initializeApp(FIREBASE_CONFIG); fbAuth = firebase.auth(); fbDb = firebase.firestore(); fbLoaded = true;
     fbAuth.onAuthStateChanged(onAuth);
+    if (isPending()) fbAuth.getRedirectResult().then(r => alog('redirect result: ' + (r && r.user ? 'user' : 'none'))).catch(e => { alog('redirect error: ' + ((e && e.code) || e)); setPending(false); toast(tt('Не удалось войти: ', 'Не атрымалася ўвайсці: ', `Přihlášení se nepovedlo: `, `Could not sign in: `) + ((e && e.code) || '')); });
   })().catch(e => { fbP = null; throw e; });
   return fbP;
 }
 const prefetchFb = () => { if (!fbP && FAM.consent.cloud) fbInit().catch(() => {}); };
-function setCloud(st) { cloudState = st; if (R === 'profile') rProfile(); }
+function setCloud(st) { cloudState = st; if (R === 'profile') rProfile(); else if (R === 'parent') render(); }
 
 const clone = o => JSON.parse(JSON.stringify(o));
 const isFresh = s => !s.xp && !(s.stat && s.stat.lessons) && !s.coins;
@@ -1005,7 +1014,7 @@ function pushSoon() {
 async function onAuth(user) {
   fbUser = user;
   if (!user) { setCloud('off'); return; }
-  setCloudFlag(true); setCloud('syncing');
+  setPending(false); alog('signed in: ' + (user.email || user.uid)); setCloudFlag(true); setCloud('syncing');
   try {
     const snap = await fbDb.collection('users').doc(user.uid).get(), remote = snap.exists ? famFromCloud(snap.data() || {}) : null;
     if (remote) {
@@ -1017,33 +1026,42 @@ async function onAuth(user) {
     save({ nopush: true }); await pushNow(); setCloud('ok'); registerReferral(); if (R === 'parent') refreshInvites();
     if (S.name && R === 'onboard') R = FAM.kids.length > 1 ? 'who' : 'home';
     if (R !== 'lesson' && R !== 'result') render();
-  } catch (e) { console.warn('cloud', e); setCloud('error'); }
+    toast(tt('Вход выполнен ✓', 'Уваход выкананы ✓', `Přihlášeno ✓`, `Signed in ✓`) + ' ' + (user.email || ''));
+  } catch (e) {
+    console.warn('cloud', e); alog('sync error: ' + ((e && e.code) || (e && e.message) || e)); setCloud('error');
+    if (R !== 'lesson' && R !== 'result') render();   // входим, но облако не отвечает — показываем это, а не молчим
+    toast(tt('Вход выполнен, но облако не отвечает: ', 'Уваход выкананы, але воблака не адказвае: ', `Přihlášeno, ale cloud neodpovídá: `, `Signed in, but the cloud is not responding: `) + ((e && e.code) || ''));
+  }
 }
 const cloudText = () => ({ syncing: tt('Сохраняю…', 'Захоўваю…', `Ukládám…`, `Saving…`), ok: tt('Прогресс сохранён в облаке', 'Прагрэс захаваны ў воблаку', `Postup je uložen v cloudu`, `Progress saved in the cloud`),
   error: tt('Не удалось сохранить — проверь интернет', 'Не атрымалася захаваць — праверы інтэрнэт', `Uložení se nepovedlo – zkontroluj připojení`, `Could not save – check your internet`), off: '' })[cloudState];
+function askGoogle() {   // вход начинается только по нажатию — иначе браузер заблокирует окно Google
+  modal({ icon: '🔑', title: tt('Всё готово', 'Усё гатова', `Vše je připraveno`, `All set`), text: tt('Нажмите кнопку и выберите аккаунт Google.', 'Націсніце кнопку і абярыце акаўнт Google.', `Klepněte na tlačítko a vyberte účet Google.`, `Tap the button and pick your Google account.`),
+    btns: [{ t: tt('Войти через Google', 'Увайсці праз Google', `Přihlásit se přes Google`, `Sign in with Google`), c: 'grn', f: () => login() }, { t: tt('Отмена', 'Адмена', `Zrušit`, `Cancel`), c: 'ghost', f: () => { pinResetPending = false; } }] });
+}
 function askCloudConsent(then) {
   modal({ icon: '☁️', title: tt('Включить облако Google?', 'Уключыць воблака Google?', `Zapnout cloud Google?`, `Turn on Google cloud?`),
     text: tt('Согласие даёт родитель. Чтобы сохранять прогресс в облаке, приложение подключит сервис Google Firebase (вход и хранилище): Google получит e-mail родителя и данные профилей детей — имя или псевдоним, возраст и результаты. Это необязательно: без облака всё работает на устройстве. Согласие можно отозвать в «Родительской зоне».',
       'Згоду дае бацька. Каб захоўваць прагрэс у воблаку, праграма падключыць сэрвіс Google Firebase (уваход і сховішча): Google атрымае e-mail бацькоў і даныя профіляў дзяцей — імя або псеўданім, узрост і вынікі. Гэта неабавязкова: без воблака ўсё працуе на прыладзе. Згоду можна адклікаць у «Бацькоўскай зоне».',
       `Souhlas uděluje rodič. Pro ukládání postupu do cloudu aplikace připojí službu Google Firebase (přihlášení a úložiště): Google získá e-mail rodiče a údaje o profilech dětí – jméno či přezdívku, věk a výsledky. Je to dobrovolné: bez cloudu vše funguje v zařízení. Souhlas lze odvolat v „Rodičovské zóně“.`,
       `A parent gives this consent. To save progress in the cloud the app connects Google Firebase (sign-in and storage): Google receives the parent’s e-mail and the children’s profile data – name or nickname, age and results. It is optional: without the cloud everything works on the device. You can withdraw consent in the Parents’ zone.`),
-    btns: [{ t: tt('Согласен, войти', 'Згодны, увайсці', `Souhlasím, přihlásit`, `I agree, sign in`), c: 'grn', f: () => { FAM.consent.cloud = new Date().toISOString(); save({ nopush: true }); fbInit().then(then).catch(() => toast(tt('Нет интернета или Google недоступен', 'Няма інтэрнэту або Google недаступны', `Žádné připojení, nebo je Google nedostupný`, `No internet or Google is unavailable`))); } },
+    btns: [{ t: tt('Согласен, войти', 'Згодны, увайсці', `Souhlasím, přihlásit`, `I agree, sign in`), c: 'grn', f: () => { FAM.consent.cloud = new Date().toISOString(); save({ nopush: true }); fbInit().then(() => askGoogle()).catch(() => toast(tt('Нет интернета или Google недоступен', 'Няма інтэрнэту або Google недаступны', `Žádné připojení, nebo je Google nedostupný`, `No internet or Google is unavailable`))); } },
       { t: tt('Не сейчас', 'Не цяпер', `Teď ne`, `Not now`), c: 'ghost', f: () => { pinResetPending = false; } }] });
 }
 function login() {
-  if (!FAM.consent.cloud) { askCloudConsent(() => login()); return; }
-  if (!fbLoaded) {
-    toast(tt('Загружаю вход… нажми ещё раз через секунду', 'Загружаю ўваход… націсні яшчэ раз праз секунду', `Načítám přihlášení… zkus to za vteřinu znovu`, `Loading sign-in… press again in a second`));
-    fbInit().catch(() => toast(tt('Нет интернета или Google недоступен', 'Няма інтэрнэту або Google недаступны', `Žádné připojení, nebo je Google nedostupný`, `No internet or Google is unavailable`))); return;
-  }
-  const pr = new firebase.auth.GoogleAuthProvider();
-  fbAuth.signInWithPopup(pr).catch(e => {
-    const c = (e && e.code) || '';
+  if (!FAM.consent.cloud) { askCloudConsent(); return; }
+  if (!fbLoaded) { fbInit().then(() => askGoogle()).catch(() => { alog('sdk load failed'); toast(tt('Нет интернета или Google недоступен', 'Няма інтэрнэту або Google недаступны', `Žádné připojení, nebo je Google nedostupný`, `No internet or Google is unavailable`)); }); return; }
+  const pr = new firebase.auth.GoogleAuthProvider(), redirect = standalone();
+  setPending(true); alog('sign-in start: ' + (redirect ? 'redirect' : 'popup'));
+  const fail = e => {
+    const c = (e && e.code) || ''; alog('sign-in error: ' + (c || e)); if (c !== 'auth/popup-blocked') setPending(false);
     if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return;
-    if (c === 'auth/popup-blocked' || c === 'auth/operation-not-supported-in-this-environment') return fbAuth.signInWithRedirect(pr);
+    if (c === 'auth/popup-blocked' || c === 'auth/operation-not-supported-in-this-environment') { setPending(true); alog('fallback: redirect'); return fbAuth.signInWithRedirect(pr).catch(fail); }
     if (c === 'auth/unauthorized-domain') return toast(tt('Этот адрес не разрешён в Firebase (Authorized domains)', 'Гэты адрас не дазволены ў Firebase (Authorized domains)', `Tato adresa není ve Firebase povolena (Authorized domains)`, `This address is not allowed in Firebase (Authorized domains)`));
     toast(tt('Не удалось войти: ', 'Не атрымалася ўвайсці: ', `Přihlášení se nepovedlo: `, `Could not sign in: `) + c);
-  });
+  };
+  if (redirect) fbAuth.signInWithRedirect(pr).catch(fail);
+  else fbAuth.signInWithPopup(pr).then(() => alog('popup finished')).catch(fail);
 }
 function logout() { if (fbAuth) fbAuth.signOut(); setCloudFlag(false); toast(tt('Вы вышли. Прогресс остался на этом устройстве.', 'Вы выйшлі. Прагрэс застаўся на гэтай прыладзе.', `Odhlášeno. Postup zůstal v tomto zařízení.`, `Signed out. Progress stays on this device.`)); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && pushTimer) { clearTimeout(pushTimer); pushTimer = null; pushNow().catch(() => {}); } });
@@ -1285,7 +1303,7 @@ document.addEventListener('keydown', e => {
 /* ======================== Запуск ======================== */
 if (window.Avatar) { let hq = 0; new MutationObserver(() => { cancelAnimationFrame(hq); hq = requestAnimationFrame(() => Avatar.hydrate(document)); }).observe(root, { childList: true }); }
 load(); phrase = newPhrase(); if (FAM.kids.length > 1) R = 'who'; render();
-if (cloudFlag() && FAM.consent.cloud) fbInit().catch(() => {});
+if ((cloudFlag() || isPending()) && FAM.consent.cloud) fbInit().catch(() => {});
 try { if (window.top !== window.self) document.documentElement.classList.add('embed'); } catch (e) { document.documentElement.classList.add('embed'); }
 const up = $('#totop');
 up.setAttribute('aria-label', tt('Наверх', 'Угару', `Nahoru`, `Up`));

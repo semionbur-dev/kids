@@ -5,8 +5,8 @@ const path = require('path');
 const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) { fails++; process.exitCode = 1; } };
 const U = (p, f, a) => p.evaluate(f, a);
-const MOCK = `window.firebase=(function(){let cb=null,user=null;const auth={onAuthStateChanged(f){cb=f;setTimeout(()=>f(user),0)},async signInWithPopup(){user={uid:'u1',email:'t@example.com',async delete(){await window.__dbDel('users/u1');user=null;cb&&cb(null)}};cb&&cb(user)},async signOut(){user=null;cb&&cb(null)}};
-const fs={collection(c){return{doc(id){const p=c+'/'+id;return{async get(){const d=await window.__dbGet(p);return{exists:!!d,data:()=>d}},async set(v){await window.__dbSet(p,JSON.parse(JSON.stringify(v)))},async delete(){if(window.__failDel&&await window.__failDel())throw new Error('offline');await window.__dbDel(p)}}}}}};
+const MOCK = `window.firebase=(function(){let cb=null,user=window.__preuser?{uid:'u1',email:'t@example.com',async delete(){await window.__dbDel('users/u1');user=null;cb&&cb(null)}}:null;const auth={async getRedirectResult(){return{user:null}},onAuthStateChanged(f){cb=f;setTimeout(()=>f(user),0)},async signInWithPopup(){user={uid:'u1',email:'t@example.com',async delete(){await window.__dbDel('users/u1');user=null;cb&&cb(null)}};cb&&cb(user)},async signOut(){user=null;cb&&cb(null)}};
+const fs={collection(c){return{doc(id){const p=c+'/'+id;return{async get(){if(window.__denyUsers&&p.startsWith('users/')){const e=new Error('denied');e.code='permission-denied';throw e}const d=await window.__dbGet(p);return{exists:!!d,data:()=>d}},async set(v){await window.__dbSet(p,JSON.parse(JSON.stringify(v)))},async delete(){if(window.__failDel&&await window.__failDel())throw new Error('offline');await window.__dbDel(p)}}}}}};
 const f={initializeApp(){},auth:()=>auth,firestore:()=>fs};f.auth.GoogleAuthProvider=function(){};f.firestore.FieldValue={serverTimestamp:()=>'TS'};return f})();`;
 
 (async () => {
@@ -32,7 +32,9 @@ const f={initializeApp(){},auth:()=>auth,firestore:()=>fs};f.auth.GoogleAuthProv
   await U(p, () => { const u = window.__umniki; u.unlockParent(); u.setR('parent'); u.render(); });
   await p.tap('[data-a=login]'); ok(await U(p, () => /Включить облако/.test(document.querySelector('#modal').innerText)), 'вход через Google: сначала вопрос о согласии');
   await p.tap('[data-mi="1"]'); await p.waitForTimeout(200); ok(fbReq === 0 && await U(p, () => !window.__umniki.FAM().consent.cloud), '«Не сейчас»: ничего не загружено, согласия нет');
-  await p.tap('[data-a=login]'); await p.tap('[data-mi="0"]'); await p.waitForTimeout(1200);
+  await p.tap('[data-a=login]'); await p.tap('[data-mi="0"]'); await p.waitForTimeout(700);
+  ok(await U(p, () => /Всё готово/.test(document.querySelector('#modal').innerText)), 'после согласия SDK загружается и просит нажать «Войти через Google» (вход только по нажатию, иначе браузер блокирует окно)');
+  await p.tap('[data-mi="0"]'); await p.waitForTimeout(1000);
   const doc = store.get('users/u1');
   ok(fbReq > 0 && doc && doc.fam && doc.fam.kids.length === 1 && !('consent' in doc.fam), 'после согласия вход работает; в облако уходят только данные семьи, без записи о согласии');
   ok(await U(p, () => /^\d{4}-\d\d-\d\d/.test(window.__umniki.FAM().consent.cloud)), 'дата согласия сохранена');
@@ -51,7 +53,7 @@ const f={initializeApp(){},auth:()=>auth,firestore:()=>fs};f.auth.GoogleAuthProv
   ok(!store.has('users/u1') && await U(p, () => !window.__umniki.FAM().consent.cloud && window.__umniki.FAM().kids.length === 1), 'отзыв: документ в облаке удалён, согласие снято, ребёнок на устройстве остался');
 
   /* 5. удаление всех данных */
-  await p.tap('[data-a=login]'); await p.tap('[data-mi="0"]'); await p.waitForTimeout(1200); ok(store.has('users/u1'), 'повторное согласие и вход');
+  await p.tap('[data-a=login]'); await p.tap('[data-mi="0"]'); await p.waitForTimeout(700); await p.tap('[data-mi="0"]'); await p.waitForTimeout(1000); ok(store.has('users/u1'), 'повторное согласие и вход');
   await U(p, () => { const u = window.__umniki; u.unlockParent(); u.setR('parent'); u.render(); });
   failDel = true; await p.tap('[data-a=eraseall]'); await p.tap('[data-mi="1"]'); await p.waitForTimeout(500);
   ok(store.has('users/u1') && await U(p, () => Object.keys(localStorage).some(k => k.startsWith('umniki'))), 'облако недоступно: ничего не удалено (нет «ложного» удаления)');
@@ -77,5 +79,28 @@ const f={initializeApp(){},auth:()=>auth,firestore:()=>fs};f.auth.GoogleAuthProv
   await p.fill('#gq', 'střelec'); ok(await U(p, () => document.querySelectorAll('.gl').length === 1 && /слон/.test(document.querySelector('.gl').innerText)), 'поиск находит слово на любом языке (střelec → слон)');
   await p.fill('#gq', 'zzzz'); ok(await U(p, () => /Такого слова нет/.test(document.querySelector('#gl').innerText)), 'пустой поиск: понятное сообщение');
   ok(p.errs.length === 0, 'нет ошибок в консоли ' + p.errs.join('|'));
+  /* 7. возврат из Google после редиректа: приложение само подключает Firebase и показывает вход; сбой облака виден */
+  {
+    const ctx2 = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'ru-RU' }), q = await ctx2.newPage(); q.errs = []; q.on('pageerror', e => q.errs.push(e.message));
+    await q.exposeFunction('__dbGet', k => store.get(k) || null); await q.exposeFunction('__dbSet', (k, v) => { store.set(k, v); }); await q.exposeFunction('__dbDel', k => { store.delete(k); });
+    let req2 = 0; await q.route('**/firebasejs/**', r => { req2++; r.fulfill({ contentType: 'application/javascript', body: r.request().url().includes('app-compat') ? MOCK : '/* */' }); });
+    await q.addInitScript(() => { window.__preuser = true; localStorage.setItem('umniki.authpending', String(Date.now())); localStorage.setItem('umniki.v2', JSON.stringify({ v: 2, active: 'a', consent: { seen: 'x', cloud: '2026-01-01' }, kids: [{ id: 'a', name: 'Маша', age: 9, pet: '🦊', pets: ['🦊'] }], parent: {} })); });
+    await q.goto(URL); await q.waitForTimeout(1500);
+    ok(req2 > 0 && await q.evaluate(() => /t@example.com/.test(document.querySelector('#toasts').innerText + JSON.stringify(localStorage.getItem('umniki.authlog')))), 'возврат из Google: приложение подключило Firebase само и сообщило о входе (' + req2 + ' запросов)');
+    ok(await q.evaluate(() => !localStorage.getItem('umniki.authpending') && localStorage.getItem('umniki.cloud') === '1'), 'отметка «вход начат» снята, облако включено');
+    await q.evaluate(() => { const u = window.__umniki; u.unlockParent(); u.setR('parent'); u.render(); });
+    ok(await q.evaluate(() => /t@example.com/.test(document.body.innerText) && !!document.querySelector('.diag')), 'в родительской зоне виден аккаунт и «Диагностика входа»');
+    await q.evaluate(() => { window.__denyUsers = true; window.__umniki.A.logout && window.__umniki.A.logout(); });
+    await q.waitForTimeout(300);
+    await q.evaluate(() => { window.__umniki.unlockParent(); }); 
+    await ctx2.close();
+    const ctx3 = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'ru-RU' }), w = await ctx3.newPage(); w.errs = []; w.on('pageerror', e => w.errs.push(e.message));
+    await w.exposeFunction('__dbGet', k => store.get(k) || null); await w.exposeFunction('__dbSet', (k, v) => { store.set(k, v); }); await w.exposeFunction('__dbDel', k => { store.delete(k); });
+    await w.route('**/firebasejs/**', r => r.fulfill({ contentType: 'application/javascript', body: r.request().url().includes('app-compat') ? MOCK : '/* */' }));
+    await w.addInitScript(() => { window.__preuser = true; window.__denyUsers = true; localStorage.setItem('umniki.authpending', String(Date.now())); localStorage.setItem('umniki.v2', JSON.stringify({ v: 2, active: 'a', consent: { seen: 'x', cloud: '2026-01-01' }, kids: [{ id: 'a', name: 'Маша', age: 9, pet: '🦊', pets: ['🦊'] }], parent: {} })); });
+    await w.goto(URL); await w.waitForTimeout(1500);
+    ok(await w.evaluate(() => /облако не отвечает/.test(document.querySelector('#toasts').innerText) && /sync error: permission-denied/.test(localStorage.getItem('umniki.authlog') || '')), 'если облако отказало, вход не «молчит»: сообщение и запись в диагностике');
+    await ctx3.close();
+  }
   await b.close(); console.log(fails ? `\n${fails} проверок НЕ прошло` : '\nвсе проверки пройдены');
 })();

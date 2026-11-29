@@ -227,3 +227,5 @@ h1,h2,h3,.h1,.rt,.nm,.result h1{font-family:var(--disp);font-weight:700;letter-s
 @keyframes splashjump{0%{transform:translateY(0) rotate(0) scale(1.1,.9)}15%{transform:translateY(0) rotate(0) scale(.95,1.05)}50%{transform:translateY(-46px) rotate(180deg) scale(1)}85%{transform:translateY(0) rotate(360deg) scale(.95,1.05)}100%{transform:translateY(0) rotate(360deg) scale(1.1,.9)}}
 @keyframes dots{0%,100%{transform:translateY(0);opacity:.4}50%{transform:translateY(-8px);opacity:1}}
 @media (prefers-reduced-motion:reduce){.splash-av:not(.on3d)>.pet,.splash-dots i{animation:none!important}}
+
+.diag{margin:6px 2px 0;font-size:12px;color:var(--mut)}.diag summary{cursor:pointer;min-height:32px;display:flex;align-items:center}.diag pre{margin:4px 0;white-space:pre-wrap;word-break:break-all;font-size:11px;background:#fff;border:2px solid var(--ink);border-radius:12px;padding:8px;color:var(--ink)}
