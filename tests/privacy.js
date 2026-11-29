@@ -101,6 +101,15 @@ const f={initializeApp(){},auth:()=>auth,firestore:()=>fs};f.auth.GoogleAuthProv
     await w.goto(URL); await w.waitForTimeout(1500);
     ok(await w.evaluate(() => /облако не отвечает/.test(document.querySelector('#toasts').innerText) && /sync error at .*permission-denied/.test(localStorage.getItem('umniki.authlog') || '')), 'если облако отказало, вход не «молчит»: сообщение и запись в диагностике');
     await ctx3.close();
+    /* новый аккаунт без данных, вход с экрана приветствия: понятное сообщение вместо тишины */
+    const ctx4 = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'ru-RU' }), n = await ctx4.newPage(); n.errs = []; n.on('pageerror', e => n.errs.push(e.message));
+    await n.exposeFunction('__dbGet', k => store.get(k) || null); await n.exposeFunction('__dbSet', (k, v) => { store.set(k, v); }); await n.exposeFunction('__dbDel', k => { store.delete(k); });
+    await n.route('**/firebasejs/**', r => r.fulfill({ contentType: 'application/javascript', body: r.request().url().includes('app-compat') ? MOCK : '/* */' }));
+    store.delete('users/u1');
+    await n.addInitScript(() => { window.__preuser = true; localStorage.setItem('umniki.authpending', String(Date.now())); localStorage.setItem('umniki.v2', JSON.stringify({ v: 2, active: '', consent: { seen: 'x', cloud: '2026-01-01' }, kids: [], parent: {} })); });
+    await n.goto(URL); await n.waitForTimeout(1500);
+    ok(await n.evaluate(() => /пока нет сохранённого прогресса/.test(document.querySelector('#modal').innerText) && /t@example.com/.test(document.querySelector('.onb').innerText) && !document.querySelector('.onb [data-a=login]')), 'вход с пустым облаком: сообщение «прогресса пока нет, создайте профиль», на экране виден e-mail, кнопка входа скрыта');
+    await ctx4.close();
   }
   await b.close(); console.log(fails ? `\n${fails} проверок НЕ прошло` : '\nвсе проверки пройдены');
 })();

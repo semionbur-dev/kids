@@ -1,7 +1,7 @@
 'use strict';
 (() => {
 const { GENS, LANGS, rnd, pick, shuffle, esc, t: tt, setLang, getLang, generate } = window.Gens;
-const BUILD = 'v29';
+const BUILD = 'v30';
 try { console.info('Умники · версия ' + BUILD); } catch (e) {}
 const P = pair => pair[LANGS.indexOf(getLang())];
 const LANG_NAMES = { be: 'Беларуская', ru: 'Русский', cs: 'Čeština', en: 'English' };
@@ -272,7 +272,7 @@ function rOnboard() {
     <p>${tt('Сколько тебе лет?', 'Колькі табе гадоў?', `Kolik ti je let?`, `How old are you?`)}</p>${ageChips(ob.age, 'obage')}
     <p>${tt('Выбери себе друга:', 'Абяры сабе сябра:', `Vyber si kamaráda:`, `Choose a friend:`)}</p>
     <div class="pets">${['🐱', '🐶', '🐰'].map(e => `<button class="${ob.pet === e ? 'on' : ''}" data-a="obpet" data-e="${e}" aria-label="${e}">${petBtn(e)}</button>`).join('')}</div>
-    <button class="btn ghost sm" data-a="login">🔑 ${tt('У меня уже есть профиль — войти через Google', 'У мяне ўжо ёсць профіль — увайсці праз Google', `Už mám profil – přihlásit se přes Google`, `I already have a profile – sign in with Google`)}</button>
+    ${fbUser ? `<div class="evt" style="text-align:center">☁️ ${tt('Вы вошли как', 'Вы ўвайшлі як', `Přihlášeni jako`, `Signed in as`)} ${esc(fbUser.email || '')}. ${tt('Прогресс будет сохраняться в облаке.', 'Прагрэс будзе захоўвацца ў воблаку.', `Postup se bude ukládat do cloudu.`, `Progress will be saved to the cloud.`)}</div>` : `<button class="btn ghost sm" data-a="login">🔑 ${tt('У меня уже есть профиль — войти через Google', 'У мяне ўжо ёсць профіль — увайсці праз Google', `Už mám profil – přihlásit se přes Google`, `I already have a profile – sign in with Google`)}</button>`}
     <div class="rs" style="text-align:center">${tt('Родителям: PIN и лимит времени — в профиле, «Родительская зона».', 'Бацькам: PIN і ліміт часу — у профілі, «Бацькоўская зона».', `Rodičům: PIN a limit času najdete v profilu, „Rodičovská zóna“.`, `For parents: PIN and time limit are in the profile, “Parents’ zone”.`)}</div>
     <div class="rs" style="text-align:center;opacity:.8">${tt('Версия', 'Версія', `Verze`, `Version`)} ${BUILD}</div>
     <div style="margin-top:auto"><button class="btn grn" data-a="obstart">${tt('Поехали!', 'Паехалі!', `Jdeme na to!`, `Let's go!`)}</button></div></div>`;
@@ -1029,6 +1029,9 @@ async function onAuth(user) {
     step = 'write users/' + user.uid.slice(0, 6) + '…'; save({ nopush: true }); await pushNow(); setCloud('ok'); registerReferral(); if (R === 'parent') refreshInvites();
     if (S.name && R === 'onboard') R = FAM.kids.length > 1 ? 'who' : 'home';
     if (R !== 'lesson' && R !== 'result') render();
+    if (!remote && !FAM.kids.length && R === 'onboard') {   // новый аккаунт без данных: объясняем, что делать дальше, а не молчим
+      modal({ icon: '☁️', title: tt('Вход выполнен', 'Уваход выкананы', `Přihlášeno`, `Signed in`), text: (user.email ? user.email + '. ' : '') + tt('В облаке для этого аккаунта пока нет сохранённого прогресса. Создайте профиль — он сохранится сам.', 'У воблаку для гэтага акаўнта пакуль няма захаванага прагрэсу. Стварыце профіль — ён захаваецца сам.', `V cloudu zatím není pro tento účet uložený žádný postup. Vytvořte profil – uloží se sám.`, `There is no saved progress in the cloud for this account yet. Create a profile and it will be saved automatically.`), btns: [{ t: tt('Понятно', 'Зразумела', `Rozumím`, `Got it`), c: 'grn', f: () => {} }] });
+    } else
     toast(tt('Вход выполнен ✓', 'Уваход выкананы ✓', `Přihlášeno ✓`, `Signed in ✓`) + ' ' + (user.email || ''));
   } catch (e) {
     console.warn('cloud', e); alog('sync error at «' + step + '»: ' + ((e && e.code) || (e && e.message) || e)); setCloud('error');
